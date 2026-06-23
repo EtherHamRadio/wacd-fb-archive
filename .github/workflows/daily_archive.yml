@@ -1,0 +1,44 @@
+name: Daily Facebook Archive
+
+on:
+  schedule:
+    # Runs at 6:00 AM UTC every day (10pm or 11pm PT depending on DST)
+    - cron: '0 6 * * *'
+  workflow_dispatch:   # allow manual trigger from GitHub Actions UI
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # needed to commit back to the repo
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history preserves chain of custody
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install requests python-dotenv
+
+      - name: Run archiver
+        env:
+          FB_PAGE_ID:           ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          ARCHIVE_DIR:          ./archive
+        run: python fb_archiver.py
+
+      - name: Commit snapshot to repository
+        run: |
+          git config user.name  "WACD Archive Bot"
+          git config user.email "archive-bot@wacd.example.org"
+          git add archive/
+          # Only commit if there are changes (first run always has changes)
+          git diff --cached --quiet || \
+            git commit -m "chore: daily snapshot $(date -u +%Y-%m-%d)"
+          git push
